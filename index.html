@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Expense Tracker — SQLite</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="shell">
+
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <h1>Expense Tracker</h1>
+      <p>powered by SQLite · runs entirely in your browser</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn" onclick="exportCSV()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Export CSV
+      </button>
+    </div>
+  </header>
+
+  <!-- Stats -->
+  <div class="stats" id="stats-row"></div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('expenses', this)">Expenses</button>
+    <button class="tab" onclick="switchTab('monthly', this)">Monthly</button>
+    <button class="tab" onclick="switchTab('categories', this)">Categories</button>
+    <button class="tab" onclick="switchTab('sql', this)">SQL Console</button>
+  </div>
+
+  <!-- PANEL: Expenses -->
+  <div class="panel active" id="panel-expenses">
+    <div class="card">
+      <div class="card-title">Add new expense</div>
+      <div class="form-grid">
+        <div class="field"><label>Description</label><input id="f-desc" type="text" placeholder="e.g. Grocery store, Rent…" /></div>
+        <div class="field"><label>Amount (₹)</label><input id="f-amt" type="number" min="1" step="0.01" placeholder="0.00" /></div>
+        <div class="field"><label>Date</label><input id="f-date" type="date" /></div>
+      </div>
+      <div class="form-grid2">
+        <div class="field">
+          <label>Category</label>
+          <select id="f-cat">
+            <option>Food</option><option>Transport</option><option>Shopping</option>
+            <option>Health</option><option>Entertainment</option><option>Utilities</option><option>Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Notes (optional)</label>
+          <input id="f-notes" type="text" placeholder="Any extra detail…" />
+        </div>
+        <button class="btn primary" onclick="addExpense()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          Add
+        </button>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <label>Filter:</label>
+      <select id="fil-cat" onchange="renderTable()">
+        <option value="">All categories</option>
+        <option>Food</option><option>Transport</option><option>Shopping</option>
+        <option>Health</option><option>Entertainment</option><option>Utilities</option><option>Other</option>
+      </select>
+      <input type="month" id="fil-month" onchange="renderTable()" />
+      <select id="fil-sort" onchange="renderTable()">
+        <option value="date DESC">Newest first</option>
+        <option value="date ASC">Oldest first</option>
+        <option value="amount DESC">Highest amount</option>
+        <option value="amount ASC">Lowest amount</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th style="width:28%">Description</th>
+          <th style="width:16%">Category</th>
+          <th style="width:16%">Date</th>
+          <th style="width:16%">Amount</th>
+          <th style="width:18%">Notes</th>
+          <th style="width:6%"></th>
+        </tr></thead>
+        <tbody id="expense-body"></tbody>
+      </table>
+    </div>
+
+    <div class="last-sql">
+      <div class="last-sql-label">last sql query</div>
+      <pre id="sql-preview">—</pre>
+    </div>
+  </div>
+
+  <!-- PANEL: Monthly -->
+  <div class="panel" id="panel-monthly">
+    <div class="card">
+      <div class="card-title">Monthly summary</div>
+      <div class="month-grid" id="month-grid"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Month-over-month spending</div>
+      <div id="monthly-bars"></div>
+    </div>
+  </div>
+
+  <!-- PANEL: Categories -->
+  <div class="panel" id="panel-categories">
+    <div class="card">
+      <div class="card-title">Spending by category</div>
+      <div id="category-bars"></div>
+    </div>
+    <div class="card" style="margin-top:0">
+      <div class="card-title">Category breakdown table</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th style="width:30%">Category</th>
+            <th style="width:20%">Transactions</th>
+            <th style="width:25%">Total Spent</th>
+            <th style="width:25%">Average</th>
+          </tr></thead>
+          <tbody id="cat-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL: SQL Console -->
+  <div class="panel" id="panel-sql">
+    <div class="card">
+      <div class="card-title">Custom SQL query</div>
+      <div class="sql-editor">
+        <textarea id="sql-input" spellcheck="false">SELECT category, COUNT(*) as count, ROUND(SUM(amount),2) as total
+FROM expenses
+GROUP BY category
+ORDER BY total DESC;</textarea>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <button class="btn primary" onclick="runSQL()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Run Query
+        </button>
+        <button class="btn" onclick="clearResult()">Clear</button>
+      </div>
+      <div style="margin-top:12px;">
+        <div style="font-size:11px; color:var(--text3); font-family:var(--mono); margin-bottom:6px;">QUICK QUERIES</div>
+        <span class="query-tag" onclick="setQuery('SELECT * FROM expenses ORDER BY date DESC LIMIT 10;')">recent 10</span>
+        <span class="query-tag" onclick="setQuery('SELECT category, ROUND(SUM(amount),2) as total FROM expenses GROUP BY category ORDER BY total DESC;')">by category</span>
+        <span class="query-tag" onclick="setQuery(`SELECT strftime('%Y-%m', date) as month, ROUND(SUM(amount),2) as total FROM expenses GROUP BY month ORDER BY month DESC;`)">by month</span>
+        <span class="query-tag" onclick="setQuery('SELECT * FROM expenses WHERE amount > 500 ORDER BY amount DESC;')">over ₹500</span>
+        <span class="query-tag" onclick="setQuery(`SELECT MAX(amount) as max, MIN(amount) as min, ROUND(AVG(amount),2) as avg, COUNT(*) as count, ROUND(SUM(amount),2) as total FROM expenses;`)">statistics</span>
+        <span class="query-tag" onclick="setQuery(`SELECT description, amount, date FROM expenses WHERE category='Food' ORDER BY amount DESC;`)">food only</span>
+        <span class="query-tag" onclick="setQuery(`SELECT strftime('%Y-%m', date) as month, category, ROUND(SUM(amount),2) as total FROM expenses GROUP BY month, category ORDER BY month DESC, total DESC;`)">month + category</span>
+      </div>
+      <div id="sql-result-area"></div>
+    </div>
+
+    <div class="card schema-card">
+      <div class="card-title" style="color:var(--accent);">Database schema</div>
+      <pre class="schema-pre">CREATE TABLE expenses (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  description TEXT    NOT NULL,
+  amount      REAL    NOT NULL,
+  category    TEXT    NOT NULL,
+  date        TEXT    NOT NULL,
+  notes       TEXT
+);</pre>
+    </div>
+  </div>
+
+</div><!-- /shell -->
+
+<script src="js/db.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
